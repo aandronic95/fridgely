@@ -1,0 +1,40 @@
+# Descarcă fotografiile (Unsplash) folosite în rețete și machete, în folderul img/.
+name: Download photos
+on:
+  push:
+    paths: [".github/workflows/photos.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  photos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download
+        run: |
+          mkdir -p img
+          while read name id; do
+            curl -sSfL "https://images.unsplash.com/photo-${id}?w=900&q=72&fm=jpg&fit=crop&crop=entropy" -o "img/${name}.jpg"
+          done <<'LIST'
+          shakshuka 1757972367454-b79cbe99a253
+          omleta 1677844592730-ce9c936d8f1a
+          paste 1598866594230-a7c12756260f
+          supa 1757489345059-31d51e241a3e
+          salata 1607532941433-304659e8198a
+          clatite 1528207776546-365bb710ee93
+          cartofi 1633959639799-6d3f66e05710
+          curry 1654199903998-e49181b41a95
+          orez 1540100716001-4b432820e37f
+          pui 1604909052743-94e838986d24
+          frigider 1737363625030-164e39339156
+          legume 1606859191214-25806e8e2423
+          LIST
+          ls -la img
+      - name: Commit
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add img
+          git commit -m "Fotografii Unsplash pentru rețete" || echo "nimic nou"
+          git push
