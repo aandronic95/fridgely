@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: mkdir web && base64 -d src.b64 | tar xz -C web && mkdir -p web/public/img && cp img/*.jpg web/public/img/
+      - run: mkdir web && base64 -d src.b64 | tar xz -C web && mkdir -p web/public/img && cp img/* web/public/img/
       - run: npm install && npm run build
         working-directory: web
       - uses: actions/upload-pages-artifact@v3
