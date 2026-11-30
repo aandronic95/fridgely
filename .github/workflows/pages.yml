@@ -1,0 +1,37 @@
+# Construiește site-ul Vue din src.b64 (+ fotografiile din img/) și îl publică pe GitHub Pages.
+name: Deploy site
+on:
+  push:
+    branches: [main]
+    paths: ["src.b64", ".github/workflows/pages.yml", "img/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: mkdir web && base64 -d src.b64 | tar xz -C web && mkdir -p web/public/img && cp img/*.jpg web/public/img/
+      - run: npm install && npm run build
+        working-directory: web
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/dist
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
