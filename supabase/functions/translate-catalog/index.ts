@@ -135,8 +135,8 @@ Deno.serve(async (req) => {
   const body = await req.json().catch(() => ({}));
   const to = body.to as Lang;
   if (!LANGS.includes(to)) return json({ error: "to" }, 400);
-  const limit = Math.min(Math.max(Number(body.limit) || 48, 1), 48);
-  const batchSize = Math.min(Math.max(Number(body.batch) || 6, 1), 10);
+  const limit = Math.min(Math.max(Number(body.limit) || 24, 1), 48);
+  const batchSize = Math.min(Math.max(Number(body.batch) || 4, 1), 10);
 
   // ce există deja în limba țintă
   const have = new Set<string>();
@@ -149,18 +149,27 @@ Deno.serve(async (req) => {
     if (data!.length < 1000) break;
   }
 
-  // originalele (fiecare în limba bucătăriei ei) care nu au încă traducere
-  const todo: any[] = [];
+  // originalele (fiecare în limba bucătăriei ei) care nu au încă traducere — întâi doar cheile, ca să nu consumăm CPU
+  const keys: { slug: string; lang: Lang; cuisine: string }[] = [];
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await db.from("recipes")
-      .select("slug, lang, cuisine, category, title, minutes, servings, cost_per_serving, ingredients, steps, image_url")
+    const { data, error } = await db.from("recipes").select("slug, lang, cuisine")
       .is("household_id", null).not("slug", "is", null).not("cuisine", "is", null)
       .neq("lang", to).order("slug").range(from, from + 999);
     if (error) return json({ error: error.message }, 500);
-    data!.forEach((r) => { if (NATIVE[r.cuisine] === r.lang && !have.has(r.slug)) todo.push(r); });
+    data!.forEach((r: any) => { if (NATIVE[r.cuisine] === r.lang && !have.has(r.slug)) keys.push(r); });
     if (data!.length < 1000) break;
   }
-  const work = todo.slice(0, limit);
+  const pick = keys.slice(0, limit);
+  const work: any[] = [];
+  for (const L of new Set(pick.map((k) => k.lang))) {
+    const slugs = pick.filter((k) => k.lang === L).map((k) => k.slug);
+    const { data, error } = await db.from("recipes")
+      .select("slug, lang, cuisine, category, title, minutes, servings, cost_per_serving, ingredients, steps, image_url")
+      .is("household_id", null).eq("lang", L).in("slug", slugs);
+    if (error) return json({ error: error.message }, 500);
+    work.push(...data!);
+  }
+  const todo = keys;
 
   const system =
     `You translate recipes into ${LANG_NAME[to]} for a cooking app. Use natural, everyday culinary ${LANG_NAME[to]}. ` +
