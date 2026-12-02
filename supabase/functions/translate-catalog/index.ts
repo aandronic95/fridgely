@@ -135,7 +135,7 @@ Deno.serve(async (req) => {
   const body = await req.json().catch(() => ({}));
   const to = body.to as Lang;
   if (!LANGS.includes(to)) return json({ error: "to" }, 400);
-  const limit = Math.min(Math.max(Number(body.limit) || 24, 1), 48);
+  const limit = Math.min(Math.max(Number(body.limit) || 48, 1), 48);
   const batchSize = Math.min(Math.max(Number(body.batch) || 6, 1), 10);
 
   // ce există deja în limba țintă
@@ -164,8 +164,10 @@ Deno.serve(async (req) => {
 
   const system =
     `You translate recipes into ${LANG_NAME[to]} for a cooking app. Use natural, everyday culinary ${LANG_NAME[to]}. ` +
-    `Keep internationally known dish names in their original form when that is how people in that language call them ` +
-    `(e.g. Tiramisu, Paella, Wiener Schnitzel, Ratatouille, Sarmale); otherwise translate the title. ` +
+    `Translate the title so a home cook who speaks only ${LANG_NAME[to]} understands what the dish is. ` +
+    `Only world-famous names that are used as-is in ${LANG_NAME[to]} stay unchanged (e.g. Tiramisu, Paella, Pizza, Lasagna, Shakshuka, Hummus). ` +
+    `For other regional dish names, write a short ${LANG_NAME[to]} name followed by the original name in parentheses, ` +
+    `e.g. "Arme Ritter" → "French toast (Arme Ritter)" in English. ` +
     `Translate ingredient names and unit words (e.g. "pièce", "c. à soupe", "buc", "EL"), but keep metric symbols g, kg, ml, l unchanged. ` +
     `Keep every ingredient and every step, in the same order and the same count. Do not add notes. Return the same id for each recipe.`;
 
@@ -214,8 +216,8 @@ Deno.serve(async (req) => {
     }
   }
 
-  // câte 3 loturi în paralel, ca să rămânem sub limita de timp a funcției
-  for (let i = 0; i < batches.length; i += 3) await Promise.all(batches.slice(i, i + 3).map(runBatch));
+  // toate loturile în paralel (max 8), ca să rămânem sub limita de timp a funcției
+  await Promise.all(batches.map(runBatch));
 
   return json({ to, done, remaining: todo.length - done, errors: errors.slice(0, 8) });
 });
