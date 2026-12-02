@@ -1,10 +1,13 @@
-# Construiește site-ul Vue din src.b64 (+ fotografiile din img/) și îl publică pe GitHub Pages.
+# Construiește site-ul Vue din src.b64 (+ fotografiile din img/), generează paginile de rețete din Supabase
+# și publică totul pe GitHub Pages. Rulează la fiecare modificare, noaptea și manual (din Actions sau din admin).
 name: Deploy site
 on:
   push:
     branches: [main]
     paths: ["src.b64", ".github/workflows/pages.yml", "img/**"]
   workflow_dispatch:
+  schedule:
+    - cron: "17 2 * * *" # în fiecare noapte: paginile de rețete se regenerează din Supabase
 permissions:
   contents: read
   pages: write
@@ -21,7 +24,7 @@ jobs:
         with:
           node-version: 22
       - run: mkdir web && base64 -d src.b64 | tar xz -C web && mkdir -p web/public/img && cp -r img/. web/public/img/
-      - run: npm install && npm run build
+      - run: npm install && npm run build && node scripts/gen-seo.mjs
         working-directory: web
       - uses: actions/upload-pages-artifact@v3
         with:
