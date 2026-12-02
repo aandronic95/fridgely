@@ -56,6 +56,7 @@ const tool = {
           properties: {
             id: { type: "string" },
             title: { type: "string" },
+            seo_description: { type: "string" },
             ingredients: {
               type: "array",
               items: { type: "object", required: ["name"], properties: { name: { type: "string" }, unit: { type: ["string", "null"] } } },
@@ -129,10 +130,48 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "method" }, 405);
 
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const body = await req.json().catch(() => ({}));
+
+  // Mod „draft” (din adminul site-ului): traduce o rețetă și întoarce textele, fără să scrie nimic.
+  // Doar pentru utilizatorii din tabela admins.
+  if (body.mode === "draft") {
+    const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+    const { data: u } = await db.auth.getUser(token);
+    const uid = u?.user?.id;
+    const { data: adm } = uid ? await db.from("admins").select("user_id").eq("user_id", uid).maybeSingle() : { data: null };
+    if (!adm) return json({ error: "forbidden" }, 403);
+    const from = body.from as Lang;
+    const targets = ((body.to ?? LANGS) as Lang[]).filter((l) => LANGS.includes(l) && l !== from);
+    const r = body.recipe ?? {};
+    if (!LANGS.includes(from) || !r.title) return json({ error: "recipe" }, 400);
+    const payload = {
+      recipes: [{
+        id: "r", title: r.title, seo_description: r.seo_description ?? "",
+        ingredients: (r.ingredients ?? []).map((g: any) => ({ name: g.name, unit: g.unit ?? null })),
+        steps: (r.steps ?? []).map((s: any) => (typeof s === "string" ? s : s.text)),
+      }],
+    };
+    const out: Record<string, unknown> = {};
+    await Promise.all(targets.map(async (to) => {
+      const sys = `You translate a recipe into ${LANG_NAME[to]} for a cooking app and its website. ` +
+        `Translate the title so a home cook who speaks only ${LANG_NAME[to]} understands it; world-famous dish names stay as they are, ` +
+        `other regional names get a short ${LANG_NAME[to]} name followed by the original in parentheses. ` +
+        `Translate seo_description as a natural meta description of at most 155 characters. ` +
+        `Translate ingredient names and unit words, keep g, kg, ml, l. Keep the same number and order of ingredients and steps.`;
+      try {
+        const res = await ask(sys, `Source language: ${LANG_NAME[from]}.\n` + JSON.stringify(payload));
+        const t = res?.recipes?.[0];
+        if (t && t.ingredients?.length === payload.recipes[0].ingredients.length && t.steps?.length === payload.recipes[0].steps.length) {
+          out[to] = { title: t.title, seo_description: t.seo_description ?? "", ingredients: t.ingredients, steps: t.steps };
+        } else out[to] = { error: "nepotrivit" };
+      } catch (e) { out[to] = { error: (e as Error).message }; }
+    }));
+    return json({ translations: out });
+  }
+
   const { data: flag } = await db.from("admin_flags").select("enabled").eq("key", "translate_catalog").maybeSingle();
   if (!flag?.enabled) return json({ error: "closed" }, 403);
 
-  const body = await req.json().catch(() => ({}));
   const to = body.to as Lang;
   if (!LANGS.includes(to)) return json({ error: "to" }, 400);
   const limit = Math.min(Math.max(Number(body.limit) || 24, 1), 48);
